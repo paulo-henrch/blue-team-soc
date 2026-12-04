@@ -12,7 +12,7 @@ Esta pasta reúne meus laboratórios de segurança de redes. O objetivo é obser
 | Tradução de endereços | NAT e encaminhamento de portas |
 | Detecção e análise de tráfego | Suricata, IDS, Wireshark e tcpdump |
 | Centralização de logs | Syslog e Wazuh |
-| VPN
+| WireGuard, OpenVPN, strongSwan, Wireshark e comandos de rede Linux |  Túnel e encapsulamento, criptografia e autenticação, VPN de acesso remoto e site-to-site, split tunnel e full tunnel, roteamento e DNS pela VPN |
 
 ## O que exploro nos laboratórios
 
