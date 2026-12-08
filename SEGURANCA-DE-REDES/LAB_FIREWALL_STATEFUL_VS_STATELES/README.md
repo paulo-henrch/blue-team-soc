@@ -1,90 +1,61 @@
-# Lab de firewall | Stateful x Stateless
+# Laboratório de firewall stateful × stateless
 
-Comparei o tratamento do tráfego de retorno de uma conexão TCP com `nftables`, usando um servidor HTTP em Debian 13 na GCP e um cliente Windows com PowerShell e Wireshark.
+Comparei o comportamento de regras stateful e stateless usando uma máquina Debian local, uma VM na GCP com nftables e o Wireshark para analisar o tráfego. Usei um servidor HTTP na porta TCP `8080` para repetir o mesmo teste nos quatro testes.
 
-## 1. Conexão de referência
+## 1. Conexão de referência com o firewall da GCP
 
-Na GCP, liberei a entrada na porta `8080/TCP` para o IP público do cliente. Na VM Debian, subi um servidor HTTP temporário com Python e uma página de teste.
+A regra de entrada da VPC permitia conexões TCP na porta `8080` apenas a partir do endereço IP público da minha conexão. Nesse primeiro teste, as cadeias do nftables estavam vazias e com política `accept`.
 
-```bash
-mkdir -p ~/lab-firewall-http
-printf 'Lab de firewall OK\n' > ~/lab-firewall-http/index.html
-python3 -m http.server 8080 --bind 0.0.0.0 --directory ~/lab-firewall-http
-```
+Fiz uma requisição HTTP do Debian para o endereço IP público da VM. No terminal do servidor, vi o `GET /` e o endereço IP público de origem. No terminal do Debian, recebi `200 OK`. No Wireshark, observei o handshake TCP completo (`SYN`, `SYN, ACK` e `ACK`). A porta `8080` apareceu como destino no `SYN` e como origem no `SYN, ACK`, que voltou para a porta `37284` do cliente.
 
-No Windows, rodei o comando abaixo nas quatro etapas e capturei com o filtro `ip.addr == 35.255.27.208 && tcp.port == 8080`. Use o IP externo da sua VM ao reproduzir.
+O retorno funcionou sem uma regra explícita de saída para essa resposta. O firewall da GCP é stateful e permite o tráfego de retorno associado à conexão autorizada na entrada.
 
-```powershell
-curl.exe -v --connect-timeout 5 http://35.255.27.208:8080/
-```
+![Terminal do servidor com o GET e o status 200](prints/01-servidor.png)
 
-O Wireshark mostrou `SYN → SYN, ACK → ACK` e `HTTP 200 OK`. No retorno, a porta de origem era `8080` e a de destino era a porta temporária do cliente. Essa captura serviu como referência de conectividade.
+![Terminal do Debian com o retorno HTTP 200 OK](prints/02-cliente.webp)
 
-![Handshake TCP e resposta HTTP na captura inicial](imagens/01-referencia.png)
+![Handshake TCP no Wireshark](prints/03-handshake-tcp.png)
 
-## 2. Bloqueio stateless com drop
+## 2. Descarte do retorno com uma regra stateless
 
-Na VM, como root, criei um filtro de saída que descarta qualquer pacote TCP com porta de origem `8080` com base apenas nesse campo.
+Na cadeia `output` do nftables, adicionei a regra `tcp sport 8080 counter drop` para descartar pacotes TCP de saída com porta de origem `8080`. **Esse foi o filtro stateless em ação.** A regra descartou o pacote com base na porta de origem, sem consultar o estado da conexão.
 
-```bash
-nft -f - <<'NFT'
-table ip lab_firewall {
-    chain saida {
-        type filter hook output priority filter; policy accept;
-        tcp sport 8080 counter drop
-    }
-}
-NFT
-nft list chain ip lab_firewall saida
-```
+Ao repetir o teste, vi no Wireshark um `SYN` e quatro retransmissões, sem receber o `SYN, ACK`. O contador acumulado da regra mostrou 10 pacotes e 600 bytes descartados.
 
-O Windows enviou um `SYN` inicial e duas retransmissões. Sem resposta, o `curl.exe` atingiu o timeout em cerca de 5 segundos. No Debian, o contador do `drop` registrou **5 pacotes de saída, 260 bytes**.
+![SYN e retransmissões no Wireshark](prints/04-retransmissoes-syn.png)
 
-![SYN inicial e duas retransmissões no Wireshark](imagens/03-drop-wireshark.png)
+## 3. Liberação do retorno com uma regra stateful
 
-[Timeout no PowerShell](imagens/02-drop-timeout.png)
+Na mesma cadeia, inseri a regra `tcp sport 8080 ct state established counter accept` para permitir os pacotes de saída da porta `8080` que o nftables reconheceu como parte de uma conexão. Observei que a ordem das regras na cadeia `output` fez diferença, pois o `accept` foi avaliado primeiro por estar acima do `drop`.
 
-## 3. Retorno stateful
+**A liberação que testei foi stateful.** Se eu usasse apenas `tcp sport 8080 accept`, teria uma regra de saída stateless, pois ela aceitaria pacotes pela porta de origem sem consultar o estado da conexão.
 
-Inseri a regra abaixo no início da mesma cadeia, antes do `drop`.
+Ao repetir a requisição, vi o `SYN, ACK` voltar da porta `8080` do servidor para a porta `33004` do cliente. O handshake foi concluído e recebi `200 OK`. O contador de `accept` registrou 5 pacotes, enquanto o de `drop` permaneceu em 10.
 
-```bash
-nft insert rule ip lab_firewall saida tcp sport 8080 ct state established counter accept
-nft list chain ip lab_firewall saida
-```
-
-O rastreamento de conexões associou o `SYN, ACK` ao `SYN` recebido. Para o firewall, o pacote de resposta correspondeu a `ct state established` antes do último `ACK` do handshake. Como o `accept` veio primeiro, o retorno passou e o cliente recebeu `HTTP 200 OK`. O `accept` contou **5 pacotes, 416 bytes** e o contador do `drop` permaneceu em **5 pacotes, 260 bytes**.
-
-![Handshake e HTTP 200 OK com a regra stateful](imagens/04-stateful.png)
+![Handshake TCP e retorno HTTP 200 OK no Wireshark](prints/05-retorno-http.png)
 
 ## 4. Recusa explícita com reject
 
-Removi a tabela do teste anterior e apliquei uma regra na entrada para responder a novas conexões na `8080/TCP` com um reset TCP.
+No último teste, removi a regra de `drop` da cadeia `output` e apliquei `reject with tcp reset` na cadeia `input` para os pacotes TCP destinados à porta `8080`.
 
-```bash
-nft delete table ip lab_firewall
-nft -f - <<'NFT'
-table ip lab_reject {
-    chain entrada {
-        type filter hook input priority filter; policy accept;
-        tcp dport 8080 ct state new counter reject with tcp reset
-    }
-}
-NFT
-nft list chain ip lab_reject entrada
-```
+Com o `drop`, o Debian enviou um `SYN` e, como ficou sem resposta, retransmitiu esse segmento. Com o `reject`, observei no Wireshark que a VM respondeu ao primeiro `SYN` com um `RST, ACK`, da porta `8080` para a porta `58602` do cliente. A tentativa terminou sem completar o handshake e sem retransmissões na captura.
 
-O Wireshark mostrou **cinco pares de `SYN → RST, ACK`**. O contador registrou **5 pacotes de entrada, 260 bytes**. O `drop` deixou o cliente aguardando resposta. O `reject` devolveu uma recusa explícita para cada `SYN` capturado. Os contadores mediram sentidos diferentes do tráfego.
+![Resposta RST, ACK ao primeiro SYN no teste com reject](prints/06-reject-rst-ack.webp)
 
-![RST e ACK devolvidos pela regra reject](imagens/05-reject.png)
+### Diferença entre drop e reject
 
-Para remover a regra temporária, execute `nft delete table ip lab_reject`.
+Os dois bloqueiam o pacote que corresponde à regra. O `drop` descarta em silêncio. O `reject` envia uma resposta de recusa. Neste teste, escolhi um reset TCP e observei o `RST, ACK` no Wireshark. O estado da conexão é um critério que posso usar na regra. `drop` e `reject` são ações aplicadas depois que o pacote corresponde aos critérios.
 
-## Stateful x Stateless
+Na prática, percebi que o `drop` dá menos informação a quem tenta se conectar. O silêncio pode ter várias causas, como filtragem ou perda de pacotes, enquanto o `reject` sinaliza que a tentativa foi recusada. Nos dois casos, a conexão foi bloqueada. A diferença está na informação que o cliente recebe.
 
-| Tipo | Como decide | Vantagem | Desvantagem |
-|---|---|---|---|
-| Stateful | Guarda o estado do fluxo e associa os pacotes de resposta à conexão. | Permite autorizar o retorno com base na conexão, simplificando as regras. | Consome memória e processamento para manter a tabela. Se ela atingir o limite, novas conexões podem falhar. |
-| Stateless | Avalia cada pacote pelos seus campos e pelas regras aplicáveis, sem consultar o histórico do fluxo. | Dispensa a manutenção de uma tabela de conexões para decidir o destino do pacote. | A ida e a volta precisam corresponder a permissões em cada sentido. |
+## Camadas em que o filtro atuou
 
-Em condições equivalentes, o filtro stateless tende a fazer menos trabalho por pacote. O stateful consulta a tabela e atualiza o estado quando necessário. Muitas conexões novas aumentam esse trabalho, enquanto fluxos já conhecidos podem aproveitar caminhos otimizados. O desempenho depende da implementação e do perfil do tráfego. Neste lab, a comparação foi de comportamento, e os tempos das capturas incluem a latência da rede até a GCP.
+Tanto o filtro de pacotes stateless quanto o stateful podem analisar endereços IP de origem e destino na camada 3 (rede) e portas de origem e destino na camada 4 (transporte). No lab, usei o endereço IP de origem como critério na VPC e a porta TCP no nftables. Na regra stateful, usei também o estado da conexão.
+
+## Conclusão
+
+Na prática, comparei uma regra stateless, que decidiu pela porta TCP, com uma regra stateful, que também consultou o estado da conexão. Observei no Wireshark o descarte silencioso com `drop` e a recusa explícita com `reject`. Também identifiquei os critérios de filtragem das camadas 3 (endereços IP) e 4 (portas TCP).
+
+## Relação com SOC N1
+
+Na triagem de um alerta de rede, o analista de SOC N1 pode correlacionar os endereços IP e as portas de origem e destino com os horários e os registros do firewall. A análise do handshake TCP e das flags ajuda a distinguir uma conexão estabelecida, uma tentativa sem resposta e uma recusa explícita.
