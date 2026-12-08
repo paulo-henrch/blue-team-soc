@@ -4,9 +4,9 @@ Comparei o comportamento de regras stateful e stateless usando uma máquina Debi
 
 ## 1. Conexão de referência com o firewall da GCP
 
-A regra de entrada da VPC permitia conexões TCP na porta `8080` apenas a partir do endereço IP público da minha conexão. Nesse primeiro teste, as cadeias do nftables estavam vazias e com política `accept`.
+A regra de entrada da VPC permitia conexões TCP na porta `8080` apenas a partir do endereço IP público da minha conexão (`IP_PUBLICO_RESIDENCIAL`). Nesse primeiro teste, as cadeias do nftables estavam vazias e com política `accept`.
 
-Fiz uma requisição HTTP do Debian para o endereço IP público da VM. No terminal do servidor, vi o `GET /` e o endereço IP público de origem. No terminal do Debian, recebi `200 OK`. No Wireshark, observei o handshake TCP completo (`SYN`, `SYN, ACK` e `ACK`). A porta `8080` apareceu como destino no `SYN` e como origem no `SYN, ACK`, que voltou para a porta `37284` do cliente.
+Fiz uma requisição HTTP do Debian para o endereço IP público da VM (`IP_PUBLICO_GCP`). No terminal do servidor, vi o `GET /` e o endereço IP público de origem (`IP_PUBLICO_RESIDENCIAL`). No terminal do Debian, recebi `200 OK`. No Wireshark, observei o handshake TCP completo (`SYN`, `SYN, ACK` e `ACK`). A porta `8080` apareceu como destino no `SYN` e como origem no `SYN, ACK`, que voltou para a porta `37284` do cliente.
 
 O retorno funcionou sem uma regra explícita de saída para essa resposta. O firewall da GCP é stateful e permite o tráfego de retorno associado à conexão autorizada na entrada.
 
