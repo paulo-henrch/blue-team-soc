@@ -11,7 +11,7 @@ Os laboratórios também permitem olhar por baixo dos panos e aprofundar o estud
 | Comunicação na rede local | ARP |
 | Endereçamento e diagnóstico | IPv4, IPv6, ICMP e ICMPv6 |
 | Configuração automática de rede | DHCPv4 e DHCPv6 |
-| Tradução de endereços | NAT |
+| Tradução de endereços | NAT, SNAT, PAT, DNAT |
 | Transporte | TCP, UDP e portas |
 | Protocolos de aplicação | DNS, HTTP e FTP |
 | Segurança da comunicação | TLS, SSH e IPsec |
