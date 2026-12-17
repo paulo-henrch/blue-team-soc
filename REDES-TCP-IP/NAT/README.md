@@ -1,16 +1,16 @@
-# LAB 5 — Análise de endereço endereço IP privado, endereço IP público e NAT
+# LAB 5 — Análise de endereço IP privado, endereço IP público e NAT
 
 ## Objetivo
 
 Compreender a diferença entre endereços IPv4 públicos e privados, o funcionamento básico do NAT e como os endereços IP aparecem em uma captura de tráfego no Wireshark.
 
-## 1. Endereço endereço IP privado e endereço IP público de saída
+## 1. Endereço IP privado e endereço IP público de saída
 
 ### Ambiente
 
 - Sistema operacional: Debian (VM)
 - Interface de rede: `enp0s3`
-- Endereço endereço IP privado: `192.168.0.114/24`
+- Endereço IP privado: `192.168.0.114/24`
 - Gateway: `192.168.0.1`
 - Endereço IP público de saída observado: `█████████████`
 - Ferramentas: Wireshark e curl
@@ -60,15 +60,15 @@ Na captura realizada pelo Wireshark, observei que o endereço endereço IP de or
 
 #### Por que o Wireshark não mostrou o endereço IP público traduzido?
 
-Isso aconteceu porque a captura foi realizada diretamente na interface de rede `enp0s3` da VM Debian, que possui o endereço endereço IP privado `192.168.0.114`.
+Isso aconteceu porque a captura foi realizada diretamente na interface de rede `enp0s3` da VM Debian, que possui o endereço IP privado `192.168.0.114`.
 
 O Wireshark capturou o pacote **antes de ele passar pelo roteador responsável pelo NAT**, considerando o cenário em que a tradução ocorre nesse equipamento.
 
-Quando o pacote sai da VM, ele ainda utiliza o endereço endereço IP privado como origem. Ao passar pelo roteador, ocorre a tradução NAT, substituindo o endereço endereço IP privado pelo endereço IP público utilizado na comunicação com a internet.
+Quando o pacote sai da VM, ele ainda utiliza o endereço endereço IP privado como origem. Ao passar pelo roteador, ocorre a tradução NAT, substituindo o endereço IP privado pelo endereço IP público utilizado na comunicação com a internet.
 
-Por esse motivo, o Wireshark mostrou o endereço endereço IP privado: **a captura ocorreu na interface da VM, antes da tradução**.
+Por esse motivo, o Wireshark mostrou o endereço IP privado: **a captura ocorreu na interface da VM, antes da tradução**.
 
-Se a captura fosse realizada na interface externa do equipamento responsável pelo NAT, após a tradução, seria possível observar o endereço endereço IP de origem já traduzido.
+Se a captura fosse realizada na interface externa do equipamento responsável pelo NAT, após a tradução, seria possível observar o endereço IP de origem já traduzido.
 
 A captura também mostrou o estabelecimento da conexão TCP por meio do *three-way handshake* e a negociação TLS 1.3.
 
