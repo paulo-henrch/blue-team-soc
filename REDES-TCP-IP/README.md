@@ -12,8 +12,8 @@ Os laboratórios também permitem olhar por baixo dos panos e aprofundar o estud
 | Endereçamento e diagnóstico | IPv4, IPv6, ICMP e ICMPv6 |
 | Configuração automática de rede | DHCPv4 e DHCPv6 |
 | Tradução de endereços | NAT, SNAT, PAT, DNAT |
-| Transporte | TCP, UDP e portas |
-| Protocolos de aplicação | DNS, HTTP e FTP |
+| Transporte | TCP, UDP e PORTAS |
+| Protocolos de aplicação | DNS, HTTP, HTTPS, FTP e FTPS |
 | Segurança da comunicação | TLS, SSH e IPsec |
 
 ## O que exploro nos laboratórios
